@@ -1,7 +1,6 @@
 <template>
   <div class="sl-page">
-
-    <!-- ── Hero ──────────────────────────────────────────────────── -->
+ 
     <section class="sl-hero">
       <NavBar cta-text="Contact Sales" cta-url="/sales" cta-target="_self" :show-cta-icon="false" />
       <div class="sl-hero-inner">
@@ -14,11 +13,11 @@
       </div>
     </section>
 
-    <!-- ── Main content ──────────────────────────────────────────── -->
+    
     <section class="sl-body">
       <div class="sl-body-inner">
 
-        <!-- Left panel -->
+       
         <aside class="sl-left">
           <img src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80" class="sl-contact-img" alt="SwyChr Sales Team" />
 
@@ -47,10 +46,10 @@
           </div>
         </aside>
 
-        <!-- Right panel — form card -->
+   
         <div class="sl-card">
 
-          <!-- ── Success state (replaces entire card body) ── -->
+        
           <div class="sl-success-state" v-if="submitted">
             <div class="sl-success-icon-wrap">
               <i class="fa-solid fa-circle-check"></i>
@@ -65,15 +64,14 @@
               Typical response within 24 hours
             </div>
           </div>
-
-          <!-- ── Normal card (header + error + form) ── -->
+ 
           <template v-else>
             <div class="sl-card-header">
               <h2 class="sl-card-title">Get in touch</h2>
               <p class="sl-card-sub">Explore our contact options, including phone numbers, email addresses, and a secure message form, to connect with our dedicated team of experts.</p>
             </div>
 
-            <!-- Error banner -->
+       
             <div class="sl-error" v-if="errorMsg">
               <i class="fa-solid fa-circle-exclamation sl-error-icon"></i>
               <span>{{ errorMsg }}</span>
@@ -149,6 +147,22 @@
               ></textarea>
             </div>
 
+ 
+          <input
+            v-model="honeypot"
+            type="text"
+            name="company_website_fax"
+            tabindex="-1"
+            autocomplete="off"
+            aria-hidden="true"
+            style="position: absolute; left: -9999px; opacity: 0; pointer-events: none;"
+          />
+
+      
+          <div class="sl-captcha-wrap">
+            <div ref="captchaContainer"></div>
+          </div>
+
             <button type="submit" class="sl-submit" :disabled="loading">
               <span v-if="!loading">
                 <i class="fa-solid fa-paper-plane"></i>
@@ -175,9 +189,37 @@
 <script setup>
 import NavBar from '@/common/NavBar.vue';
 import FooterView from '@/components/FooterView.vue';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 
 const API_BASE = process.env.VUE_APP_API_BASE || 'https://api.accountpe.com';
+
+const RECAPTCHA_SITE_KEY = '6LehpSsuAAAAAEclTd_NesuZCevzqMMnSgdw6q_q';
+const captchaContainer = ref(null);
+const captchaToken = ref('');
+const honeypot = ref('');
+
+onMounted(() => {
+  const renderCaptcha = () => {
+    if (window.grecaptcha && window.grecaptcha.render && captchaContainer.value) {
+      window.grecaptcha.render(captchaContainer.value, {
+        sitekey: RECAPTCHA_SITE_KEY,
+        callback: (token) => {
+          captchaToken.value = token;
+          if (errorMsg.value === 'Please verify that you are not a robot before submitting.') {
+            errorMsg.value = '';
+          }
+        },
+        'expired-callback': () => {
+          captchaToken.value = '';
+        },
+      });
+    } else {
+      setTimeout(renderCaptcha, 300);
+    }
+  };
+  renderCaptcha();
+});
+
 const formData = ref({ 
   name: '', 
   email: '', 
@@ -200,24 +242,32 @@ const options = [
   'Business Payment',
   'Others',
 ];
-
 async function handleSubmit() {
-  loading.value  = true;
+  if (honeypot.value) return;
+
+  if (!captchaToken.value) {
+    errorMsg.value = 'Please verify that you are not a robot before submitting.';
+    return;
+  }
+
+  loading.value = true;
   errorMsg.value = '';
 
   try {
     const res = await fetch(`${API_BASE}/api/web/leads`, {
-      method:  'POST',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(formData.value),
+      body: JSON.stringify(formData.value),
     });
     const json = await res.json();
 
     if (res.ok) {
       successMsg.value = json.message || "Thank you! We'll be in touch shortly.";
-      submitted.value  = true;
-  
-      formData.value   = { name: '', email: '', phonenumber: '', website: '', subject: '', message: '' };
+      submitted.value = true;
+
+      formData.value = { name: '', email: '', phonenumber: '', website: '', subject: '', message: '' };
+      captchaToken.value = '';
+      if (window.grecaptcha) window.grecaptcha.reset();
     } else {
       errorMsg.value = json.message || 'Something went wrong. Please try again.';
     }
@@ -230,14 +280,13 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
-/* ── Page shell ─────────────────────────────────────────────────── */
+ 
 .sl-page {
   min-height: 100vh;
   background: #f8fafc;
   font-family: 'Montserrat', 'Inter', sans-serif;
 }
-
-/* ── Hero ───────────────────────────────────────────────────────── */
+ 
 .sl-hero {
   background-image: url('@/assets/images/sala.webp');
   background-size: cover;
@@ -288,7 +337,7 @@ async function handleSubmit() {
   margin: 0;
 }
 
-/* ── Body layout ────────────────────────────────────────────────── */
+ 
 .sl-body {
   padding: 4rem 2rem 5rem;
 }
@@ -299,8 +348,7 @@ async function handleSubmit() {
   gap: 3rem;
   align-items: flex-start;
 }
-
-/* ── Left aside ─────────────────────────────────────────────────── */
+ 
 .sl-left {
   flex-shrink: 0;
   width: 260px;
@@ -308,6 +356,7 @@ async function handleSubmit() {
   flex-direction: column;
   gap: 2rem;
 }
+
 .sl-contact-img {
   width: 100%;
   height: 320px;
@@ -317,6 +366,7 @@ async function handleSubmit() {
   display: block;
   box-shadow: 0 12px 40px rgba(0,0,0,0.12);
 }
+
 .sl-info-block {
   background: #ffffff;
   border: 1px solid #e5e7eb;
@@ -327,11 +377,13 @@ async function handleSubmit() {
   gap: 1.1rem;
   box-shadow: 0 4px 20px rgba(0,0,0,0.06);
 }
+
 .sl-info-row {
   display: flex;
   align-items: center;
   gap: 0.9rem;
 }
+
 .sl-info-icon {
   width: 38px;
   height: 38px;
@@ -344,6 +396,7 @@ async function handleSubmit() {
   font-size: 0.85rem;
   flex-shrink: 0;
 }
+
 .sl-info-label {
   font-size: 0.65rem;
   font-weight: 700;
@@ -352,6 +405,7 @@ async function handleSubmit() {
   color: #9ca3af;
   margin: 0 0 2px;
 }
+
 .sl-info-value {
   font-size: 0.9rem;
   font-weight: 700;
@@ -359,7 +413,7 @@ async function handleSubmit() {
   margin: 0;
 }
 
-/* ── Form card ──────────────────────────────────────────────────── */
+
 .sl-card {
   flex: 1;
   background: #ffffff;
@@ -368,21 +422,25 @@ async function handleSubmit() {
   box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06), 0 20px 50px -8px rgba(0,0,0,0.12);
   overflow: hidden;
 }
+
 .sl-card::before {
   content: '';
   display: block;
   height: 4px;
   background: linear-gradient(90deg, #7c3aed 0%, #a855f7 50%, #ec4899 100%);
 }
+
 .sl-card-header {
   padding: 2rem 2.5rem 0;
 }
+
 .sl-card-title {
   font-size: 1.5rem;
   font-weight: 800;
   color: #111827;
   margin: 0 0 0.5rem;
 }
+
 .sl-card-sub {
   font-size: 0.82rem;
   color: #6b7280;
@@ -390,7 +448,7 @@ async function handleSubmit() {
   margin: 0;
 }
 
-/* ── Success state ──────────────────────────────────────────────── */
+
 .sl-success-state {
   display: flex;
   flex-direction: column;
@@ -399,6 +457,7 @@ async function handleSubmit() {
   padding: 4rem 2.5rem 4.5rem;
   gap: 1rem;
 }
+
 .sl-success-icon-wrap {
   width: 72px;
   height: 72px;
@@ -410,16 +469,19 @@ async function handleSubmit() {
   box-shadow: 0 0 0 10px rgba(16,185,129,0.1);
   margin-bottom: 0.5rem;
 }
+
 .sl-success-icon-wrap i {
   font-size: 2rem;
   color: #059669;
 }
+
 .sl-success-title {
   font-size: 1.6rem;
   font-weight: 800;
   color: #111827;
   margin: 0;
 }
+
 .sl-success-body {
   font-size: 0.95rem;
   color: #4b5563;
@@ -427,6 +489,7 @@ async function handleSubmit() {
   margin: 0;
   max-width: 380px;
 }
+
 .sl-success-meta {
   display: inline-flex;
   align-items: center;
@@ -441,9 +504,9 @@ async function handleSubmit() {
   color: #166534;
   letter-spacing: 0.03em;
 }
+
 .sl-success-meta i { font-size: 0.7rem; }
 
-/* ── Error banner ───────────────────────────────────────────────── */
 .sl-error {
   display: flex;
   align-items: center;
@@ -457,25 +520,28 @@ async function handleSubmit() {
   border: 1px solid #fecaca;
   color: #991b1b;
 }
+
 .sl-error-icon { color: #ef4444; font-size: 1rem; }
 
-/* ── Form ───────────────────────────────────────────────────────── */
 .sl-form {
   padding: 1.8rem 2.5rem 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.2rem;
 }
+
 .sl-form-row {
   display: flex;
   gap: 1.2rem;
 }
+
 .sl-field {
   display: flex;
   flex-direction: column;
   flex: 1;
   gap: 0.45rem;
 }
+
 .sl-label {
   font-size: 0.72rem;
   font-weight: 700;
@@ -483,6 +549,7 @@ async function handleSubmit() {
   text-transform: uppercase;
   color: #374151;
 }
+
 .sl-req { color: #ef4444; }
 
 .sl-input {
@@ -498,23 +565,25 @@ async function handleSubmit() {
   width: 100%;
   box-sizing: border-box;
 }
+
 .sl-input:focus {
   border-color: #7c3aed;
   background: #ffffff;
   box-shadow: 0 0 0 3px rgba(124,58,237,0.12);
 }
 .sl-input::placeholder { color: #d1d5db; }
-
-/* Select */
+ 
 .sl-select-wrap {
   position: relative;
 }
+
 .sl-select {
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
   padding-right: 2.5rem;
 }
+
 .sl-select-icon {
   position: absolute;
   right: 14px;
@@ -525,14 +594,14 @@ async function handleSubmit() {
   pointer-events: none;
 }
 
-/* Textarea */
+
 .sl-textarea {
   resize: vertical;
   min-height: 130px;
   line-height: 1.6;
 }
 
-/* Submit */
+
 .sl-submit {
   margin-top: 0.4rem;
   padding: 14px 28px;
@@ -553,22 +622,25 @@ async function handleSubmit() {
   box-shadow: 0 4px 18px rgba(124,58,237,0.35);
   transition: opacity 200ms ease, transform 200ms ease, box-shadow 200ms ease;
 }
+
 .sl-submit:hover:not(:disabled) {
   opacity: 0.92;
   transform: translateY(-2px);
   box-shadow: 0 8px 28px rgba(124,58,237,0.42);
 }
+
 .sl-submit:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }
+
 .sl-spinner { display: flex; align-items: center; gap: 8px; }
 
-/* ── Responsive ─────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .sl-body-inner {
     flex-direction: column;
   }
+
   .sl-left {
     width: 100%;
     flex-direction: row;
@@ -576,10 +648,12 @@ async function handleSubmit() {
     flex-wrap: wrap;
     gap: 1.5rem;
   }
+
   .sl-contact-img {
     width: 200px;
     max-height: 220px;
   }
+  
   .sl-info-block { flex: 1; min-width: 220px; }
 }
 
