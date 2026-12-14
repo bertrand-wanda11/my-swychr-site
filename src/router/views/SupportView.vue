@@ -2,9 +2,6 @@
   <div class="sv-root">
     <NavBar />
 
-    <!-- ════════════════════════════════════════
-         HERO
-    ════════════════════════════════════════ -->
     <section class="sv-hero">
       <div class="sv-hero__overlay" />
       <div class="sv-hero__content">
@@ -15,9 +12,7 @@
       </div>
     </section>
 
-    <!-- ════════════════════════════════════════
-         INTRO
-    ════════════════════════════════════════ -->
+  
     <section class="sv-intro">
       <div class="sv-intro__inner">
         <h2 class="sv-intro__heading">Support Team</h2>
@@ -29,13 +24,11 @@
       </div>
     </section>
 
-    <!-- ════════════════════════════════════════
-         FORM SECTION
-    ════════════════════════════════════════ -->
+ 
     <section class="sv-form-section">
       <div class="sv-form-section__inner">
 
-        <!-- Left image -->
+     
         <div class="sv-form-section__image-col">
           <img
             src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=800&q=80"
@@ -44,10 +37,10 @@
           />
         </div>
 
-        <!-- Right form card -->
+       
         <div class="sv-form-card">
 
-          <!-- Card header -->
+    
           <div class="sv-form-card__header">
             <div class="sv-form-card__icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -64,7 +57,6 @@
             </div>
           </div>
 
-          <!-- Success state -->
           <div v-if="submitted" class="sv-success">
             <div class="sv-success__icon">
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -144,6 +136,22 @@
               <span v-if="errors.message" class="sv-err">{{ errors.message }}</span>
             </div>
 
+        <input
+          v-model="honeypot"
+          type="text"
+          name="company_website_fax"
+          tabindex="-1"
+          autocomplete="off"
+          aria-hidden="true"
+          style="position: absolute; left: -9999px; opacity: 0; pointer-events: none;"
+        />
+
+  
+        <div class="sv-field">
+          <div ref="captchaContainer"></div>
+          <span v-if="errors.captcha" class="sv-err">{{ errors.captcha }}</span>
+        </div>
+
             <div v-if="serverError" class="sv-server-error">{{ serverError }}</div>
 
             <div class="sv-form__footer">
@@ -196,19 +204,41 @@
 </template>
 
 <script setup>
-import NavBar from '@/components/NavBar.vue';
-import FooterView from '@/components/FooterView.vue';
-import { ref, reactive } from 'vue';
+import { ref, reactive, onMounted } from 'vue';
 
 const API_URL = 'https://api.accountpe.com/api/web/support_tickets';
+const RECAPTCHA_SITE_KEY = '6LehpSsuAAAAAEclTd_NesuZCevzqMMnSgdw6q_q';
 
 const formData = reactive({ name: '', email: '', subject: '', message: '' });
-const errors   = reactive({ name: '', email: '', subject: '', message: '' });
-const isLoading   = ref(false);
-const submitted   = ref(false);
+const errors = reactive({ name: '', email: '', subject: '', message: '', captcha: '' });
+const isLoading = ref(false);
+const submitted = ref(false);
 const serverError = ref('');
+const captchaContainer = ref(null);
+const captchaToken = ref('');
+const honeypot = ref('');
 
 const options = ['General Inquiry', 'pUSD Transfer', 'pUSD Withdrawal', 'Complaints'];
+
+onMounted(() => {
+  const renderCaptcha = () => {
+    if (window.grecaptcha && window.grecaptcha.render && captchaContainer.value) {
+      window.grecaptcha.render(captchaContainer.value, {
+        sitekey: RECAPTCHA_SITE_KEY,
+        callback: (token) => {
+          captchaToken.value = token;
+          errors.captcha = '';
+        },
+        'expired-callback': () => {
+          captchaToken.value = '';
+        },
+      });
+    } else {
+      setTimeout(renderCaptcha, 300);
+    }
+  };
+  renderCaptcha();
+});
 
 function validate(field) {
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -225,27 +255,33 @@ function clearErr(field) {
 
 function validateAll() {
   ['name', 'email', 'subject', 'message'].forEach(validate);
-  return !errors.name && !errors.email && !errors.subject && !errors.message;
+  errors.captcha = captchaToken.value
+    ? ''
+    : 'Please verify that you are not a robot before submitting.';
+  return !errors.name && !errors.email && !errors.subject && !errors.message && !errors.captcha;
 }
 
 async function handleSubmit() {
+  if (honeypot.value) return;
   if (!validateAll()) return;
-  isLoading.value   = true;
+  isLoading.value = true;
   serverError.value = '';
   try {
     const resp = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name:        formData.name.trim(),
-        email:       formData.email.trim(),
-        topic:       formData.subject,
-        description: formData.message.trim()
-      })
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        topic: formData.subject,
+        description: formData.message.trim(),
+      }),
     });
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.message || 'Something went wrong.');
     submitted.value = true;
+    captchaToken.value = '';
+    if (window.grecaptcha) window.grecaptcha.reset();
   } catch (err) {
     serverError.value = err.message || 'Failed to send. Please try again.';
   } finally {
@@ -255,9 +291,11 @@ async function handleSubmit() {
 
 function resetForm() {
   Object.assign(formData, { name: '', email: '', subject: '', message: '' });
-  Object.assign(errors,   { name: '', email: '', subject: '', message: '' });
-  submitted.value   = false;
+  Object.assign(errors, { name: '', email: '', subject: '', message: '', captcha: '' });
+  submitted.value = false;
   serverError.value = '';
+  captchaToken.value = '';
+  if (window.grecaptcha) window.grecaptcha.reset();
 }
 
 const activeIndex = ref(null);
